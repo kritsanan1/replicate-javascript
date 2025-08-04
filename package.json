@@ -46,5 +46,9 @@
     "publint": "^0.2.7",
     "ts-jest": "^29.1.0",
     "typescript": "^5.0.2"
+  },
+  "dependencies": {
+    "@jest/globals": "^30.0.5",
+    "replicate": "^1.0.1"
   }
 }
