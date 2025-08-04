@@ -1,0 +1,18 @@
+
+{
+  "name": "replicate-mobile-integration",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mobile-optimized Replicate integration",
+  "type": "module",
+  "scripts": {
+    "dev": "python -m http.server 8080",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "replicate": "file:../../"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.40.0"
+  }
+}

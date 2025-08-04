@@ -1,0 +1,307 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Replicate Mobile Streaming</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+            min-height: 100vh;
+            padding: 10px;
+        }
+        
+        .container {
+            max-width: 100%;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .content {
+            padding: 20px;
+        }
+        
+        .input-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        input, textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e1e5e9;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+            -webkit-appearance: none;
+            min-height: 44px;
+        }
+        
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+        
+        .btn {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+            -webkit-appearance: none;
+            min-height: 44px;
+        }
+        
+        .btn:active {
+            transform: scale(0.98);
+        }
+        
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .btn.stop {
+            background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
+        }
+        
+        .output {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            min-height: 100px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 14px;
+            white-space: pre-wrap;
+            word-break: break-word;
+            border: 1px solid #e1e5e9;
+        }
+        
+        .streaming {
+            border-color: #28a745;
+            background: #f8fff9;
+        }
+        
+        .status {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 14px;
+            text-align: center;
+        }
+        
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        @media (max-width: 480px) {
+            body {
+                padding: 5px;
+            }
+            
+            .content {
+                padding: 15px;
+            }
+            
+            .header {
+                padding: 15px;
+            }
+            
+            .output {
+                max-height: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Replicate Streaming</h1>
+            <p>Real-time AI generation</p>
+        </div>
+        
+        <div class="content">
+            <form id="streamingForm">
+                <div class="input-group">
+                    <label for="apiToken">API Token</label>
+                    <input type="password" id="apiToken" placeholder="Enter your Replicate API token" required>
+                </div>
+                
+                <div class="input-group">
+                    <label for="prompt">Prompt</label>
+                    <textarea id="prompt" placeholder="Write a poem about..." required>Write a poem about mobile technology</textarea>
+                </div>
+                
+                <button type="submit" class="btn" id="submitBtn">
+                    Start Streaming
+                </button>
+            </form>
+            
+            <div id="status" class="status" style="display: none;"></div>
+            <div id="output" class="output" style="display: none;"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import Replicate from '../../index.js';
+        
+        const form = document.getElementById('streamingForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const output = document.getElementById('output');
+        const status = document.getElementById('status');
+        const apiTokenInput = document.getElementById('apiToken');
+        const promptInput = document.getElementById('prompt');
+        
+        let isStreaming = false;
+        let abortController = null;
+        
+        // Load saved API token
+        const savedToken = localStorage.getItem('replicateToken');
+        if (savedToken) {
+            apiTokenInput.value = savedToken;
+        }
+        
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            if (isStreaming) {
+                stopStreaming();
+                return;
+            }
+            
+            const token = apiTokenInput.value.trim();
+            const prompt = promptInput.value.trim();
+            
+            if (!token || !prompt) {
+                showStatus('Please fill in all fields', 'error');
+                return;
+            }
+            
+            // Save token for next time
+            localStorage.setItem('replicateToken', token);
+            
+            startStreaming(token, prompt);
+        });
+        
+        async function startStreaming(token, prompt) {
+            isStreaming = true;
+            abortController = new AbortController();
+            
+            submitBtn.textContent = 'Stop Streaming';
+            submitBtn.classList.add('stop');
+            
+            output.style.display = 'block';
+            output.classList.add('streaming');
+            output.textContent = '';
+            
+            showStatus('Connecting...', 'connected');
+            
+            try {
+                const replicate = new Replicate({ auth: token });
+                
+                const model = "meta/llama-2-70b-chat";
+                const options = {
+                    input: { prompt },
+                    signal: abortController.signal
+                };
+                
+                showStatus('Streaming started', 'connected');
+                
+                for await (const { event, data } of replicate.stream(model, options)) {
+                    if (event === "output") {
+                        output.textContent += data;
+                        output.scrollTop = output.scrollHeight;
+                    }
+                    
+                    if (!isStreaming) break;
+                }
+                
+                if (isStreaming) {
+                    showStatus('Stream completed', 'connected');
+                    stopStreaming();
+                }
+                
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    showStatus('Stream stopped', 'connected');
+                } else {
+                    console.error('Streaming error:', error);
+                    showStatus(`Error: ${error.message}`, 'error');
+                }
+                stopStreaming();
+            }
+        }
+        
+        function stopStreaming() {
+            isStreaming = false;
+            if (abortController) {
+                abortController.abort();
+                abortController = null;
+            }
+            
+            submitBtn.textContent = 'Start Streaming';
+            submitBtn.classList.remove('stop');
+            output.classList.remove('streaming');
+        }
+        
+        function showStatus(text, type) {
+            status.textContent = text;
+            status.className = `status ${type}`;
+            status.style.display = 'block';
+        }
+        
+        // Handle page visibility changes to stop streaming when app is backgrounded
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && isStreaming) {
+                stopStreaming();
+                showStatus('Stream stopped (app backgrounded)', 'connected');
+            }
+        });
+    </script>
+</body>
+</html>
